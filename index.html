@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Password Strength Checker</title>
+  <style>
+    :root{
+      --bg:#0f172a; --card:#0b1220; --muted:#94a3b8; --glass: rgba(255,255,255,0.03);
+      --success:#10b981; --warning:#f59e0b; --danger:#ef4444; --info:#3b82f6;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      background: linear-gradient(180deg, #071028 0%, #081127 60%); color:#e6eef8; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .card{
+      width:100%; max-width:780px; background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02)); border-radius:14px; padding:28px; box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+    }
+    h1{margin:0 0 8px; font-size:20px}
+    p.lead{color:var(--muted); margin:0 0 18px}
+
+    .row{display:flex; gap:18px; align-items:flex-start}
+    .col{flex:1}
+
+    .input-wrap{display:flex; gap:8px; align-items:center}
+    input[type=password], input[type=text]{flex:1; padding:12px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.06); background:transparent; color:inherit; outline:none; font-size:15px}
+    .btn{padding:10px 12px; border-radius:10px; background:var(--glass); border:1px solid rgba(255,255,255,0.04); cursor:pointer; color:var(--muted); font-weight:600}
+
+    .meter{height:12px; background:rgba(255,255,255,0.06); border-radius:999px; overflow:hidden; margin-top:14px}
+    .meter > i{display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--danger),var(--warning),var(--success)); transition:width 300ms ease, background 300ms ease}
+    .score{margin-top:10px; font-weight:700}
+
+    ul.criteria{list-style:none; padding:0; margin:14px 0 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px}
+    ul.criteria li{background:rgba(255,255,255,0.02); padding:8px 10px; border-radius:8px; display:flex; gap:10px; align-items:center; color:var(--muted); font-size:14px}
+    ul.criteria li.ok{color:var(--success); background:rgba(16,185,129,0.08);}
+    .dot{width:14px; height:14px; border-radius:4px; display:inline-block; flex:0 0 14px;}
+    .dot.fail{background:rgba(239,68,68,0.9)}
+    .dot.ok{background:var(--success)}
+
+    .suggest{margin-top:12px; color:var(--muted)}
+    .meta{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+    .meta small{background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:8px; color:var(--muted)}
+
+    footer{margin-top:20px; color:var(--muted); font-size:13px}
+
+    @media (max-width:640px){
+      .row{flex-direction:column}
+    }
+  </style>
+</head>
+<body>
+  <div class="card" role="region" aria-label="Password strength checker">
+    <h1>Password Strength Checker</h1>
+    <p class="lead">Type a password and get instant strength feedback — suggestions, score, and a visual meter.</p>
+
+    <div class="row">
+      <div class="col">
+        <label for="pwd-input" style="display:block;margin-bottom:8px;font-weight:600">Enter password</label>
+        <div class="input-wrap">
+          <input id="pwd-input" type="password" autocomplete="new-password" placeholder="Create a strong password" aria-describedby="pwd-help" />
+          <button id="toggle-visibility" class="btn" aria-pressed="false" title="Show password">Show</button>
+          <button id="generate-btn" class="btn" title="Generate a strong password">Generate</button>
+          <button id="copy-btn" class="btn" title="Copy password">Copy</button>
+        </div>
+        <div id="pwd-help" class="suggest">Tip: use a mix of letters, numbers & symbols. Avoid common words or repeated patterns.</div>
+
+        <div class="meter" aria-hidden="true">
+          <i id="meter-fill"></i>
+        </div>
+        <div class="score" id="score-text">Strength: —</div>
+
+        <ul class="criteria" id="criteria-list">
+          <li id="crit-length"><span class="dot fail" aria-hidden="true"></span> At least 12 characters</li>
+          <li id="crit-lower"><span class="dot fail" aria-hidden="true"></span> Lowercase letter (a–z)</li>
+          <li id="crit-upper"><span class="dot fail" aria-hidden="true"></span> Uppercase letter (A–Z)</li>
+          <li id="crit-number"><span class="dot fail" aria-hidden="true"></span> Number (0–9)</li>
+          <li id="crit-symbol"><span class="dot fail" aria-hidden="true"></span> Symbol (e.g. !@#$%)</li>
+          <li id="crit-repeat"><span class="dot fail" aria-hidden="true"></span> No long repeated characters</li>
+        </ul>
+
+        <div class="meta">
+          <small id="entropy">Entropy: —</small>
+          <small id="time-to-crack">Estimated crack time: —</small>
+        </div>
+
+      </div>
+
+      <div style="width:260px; max-width:40%; min-width:220px">
+        <h2 style="margin-top:0;font-size:16px">Why it matters</h2>
+        <p class="lead" style="margin-top:6px">Stronger passwords reduce the risk of account takeover. Use a password manager to remember complex passwords.</p>
+        <div style="margin-top:12px">
+          <button id="learn-more" class="btn" style="width:100%">Best practices</button>
+        </div>
+      </div>
+    </div>
+
+    <footer>Built with plain HTML / CSS / JS — open <strong>password-strength-checker.html</strong> in your browser to test. Need modifications? Ask me!</footer>
+  </div>
+
+  <script>
+    // Lightweight client-side password strength logic
+    const pwd = document.getElementById('pwd-input');
+    const meterFill = document.getElementById('meter-fill');
+    const scoreText = document.getElementById('score-text');
+    const crit = {
+      length: document.getElementById('crit-length'),
+      lower: document.getElementById('crit-lower'),
+      upper: document.getElementById('crit-upper'),
+      number: document.getElementById('crit-number'),
+      symbol: document.getElementById('crit-symbol'),
+      repeat: document.getElementById('crit-repeat')
+    };
+    const entropyEl = document.getElementById('entropy');
+    const ttcEl = document.getElementById('time-to-crack');
+
+    const toggleBtn = document.getElementById('toggle-visibility');
+    const generateBtn = document.getElementById('generate-btn');
+    const copyBtn = document.getElementById('copy-btn');
+
+    function setDot(el, ok){
+      const dot = el.querySelector('.dot');
+      if(ok){ el.classList.add('ok'); dot.className='dot ok'; }
+      else { el.classList.remove('ok'); dot.className='dot fail'; }
+    }
+
+    function estimateEntropy(password){
+      // rough entropy estimation: log2(charset^length) = length * log2(|charset|)
+      let charset = 0;
+      if(/[a-z]/.test(password)) charset += 26;
+      if(/[A-Z]/.test(password)) charset += 26;
+      if(/[0-9]/.test(password)) charset += 10;
+      if(/[^A-Za-z0-9]/.test(password)) charset += 32; // approximate symbols
+      if(charset===0) return 0;
+      return Math.round(password.length * Math.log2(charset));
+    }
+
+    function timeToCrackBits(entropyBits){
+      // rough estimate: assume attacker can try 1 billion guesses/sec (~10^9)
+      // time (seconds) = 2^entropy / 1e9; convert to human-friendly string
+      if(entropyBits<=0) return 'Instant';
+      const seconds = Math.pow(2, entropyBits) / 1e9;
+      const units = [ ['years', 60*60*24*365], ['days', 60*60*24], ['hours',60*60], ['minutes',60] ];
+      if(seconds > units[0][1]) return `${(seconds/units[0][1]).toFixed(1)} years`;
+      if(seconds > units[1][1]) return `${(seconds/units[1][1]).toFixed(1)} days`;
+      if(seconds > units[2][1]) return `${(seconds/2/3600).toFixed(1)} hours`;
+      if(seconds > 60) return `${(seconds/60).toFixed(1)} minutes`;
+      return `${Math.max(1, Math.round(seconds))} seconds`;
+    }
+
+    function scorePassword(password){
+      const checks = {
+        length: password.length >= 12,
+        lower: /[a-z]/.test(password),
+        upper: /[A-Z]/.test(password),
+        number: /[0-9]/.test(password),
+        symbol: /[^A-Za-z0-9]/.test(password),
+        repeat: !/(.)\1{3,}/.test(password) // no more than 3 repeated chars
+      };
+      // base score from checks
+      let points = 0;
+      for(const k in checks) if(checks[k]) points += 1;
+
+      // bonus for longer length
+      if(password.length >= 16) points += 1;
+      if(password.length >= 20) points += 1;
+
+      // penalty for common patterns (simple)
+      const lowered = password.toLowerCase();
+      const commons = ['password','1234','qwerty','admin','letmein','welcome','iloveyou'];
+      let penalty = 0;
+      for(const c of commons) if(lowered.includes(c)) penalty = 2;
+
+      // entropy
+      const entropy = estimateEntropy(password);
+
+      const finalScore = Math.max(0, points - penalty);
+
+      return { checks, points: finalScore, entropy };
+    }
+
+    function updateUI(){
+      const val = pwd.value || '';
+      if(!val) {
+        meterFill.style.width = '0%';
+        meterFill.style.background = 'linear-gradient(90deg,var(--danger),var(--warning),var(--success))';
+        scoreText.textContent = 'Strength: —';
+        entropyEl.textContent = 'Entropy: —';
+        ttcEl.textContent = 'Estimated crack time: —';
+        for(const k in crit) setDot(crit[k], false);
+        return;
+      }
+
+      const { checks, points, entropy } = scorePassword(val);
+      // update criteria
+      setDot(crit.length, checks.length);
+      setDot(crit.lower, checks.lower);
+      setDot(crit.upper, checks.upper);
+      setDot(crit.number, checks.number);
+      setDot(crit.symbol, checks.symbol);
+      setDot(crit.repeat, checks.repeat);
+
+      // map points to percentage and label
+      const maxPossible = 8; // 6 checks + 2 length bonuses
+      const percent = Math.round((points / maxPossible) * 100);
+      meterFill.style.width = percent + '%';
+
+      // color gradient decision (simple)
+      let color;
+      if(points <= 2) color = 'linear-gradient(90deg,var(--danger), #f97316)';
+      else if(points <= 4) color = 'linear-gradient(90deg,var(--warning), #facc15)';
+      else color = 'linear-gradient(90deg,var(--success), #34d399)';
+      meterFill.style.background = color;
+
+      let label = 'Weak';
+      if(points >= 6) label = 'Strong';
+      else if(points >= 4) label = 'Medium';
+      else label = 'Weak';
+
+      scoreText.textContent = `Strength: ${label} (${percent}%)`;
+      entropyEl.textContent = `Entropy: ${entropy} bits`;
+      try{ ttcEl.textContent = `Estimated crack time: ${timeToCrackBits(entropy)}`; } catch(e){ ttcEl.textContent = 'Estimated crack time: —' }
+    }
+
+    pwd.addEventListener('input', updateUI);
+    pwd.addEventListener('paste', () => setTimeout(updateUI,20));
+
+    toggleBtn.addEventListener('click', ()=>{
+      const isPwd = pwd.type === 'password';
+      pwd.type = isPwd ? 'text' : 'password';
+      toggleBtn.textContent = isPwd ? 'Hide' : 'Show';
+      toggleBtn.setAttribute('aria-pressed', String(!isPwd));
+    });
+
+    generateBtn.addEventListener('click', ()=>{
+      const generated = generatePassword(16);
+      pwd.value = generated; updateUI();
+    });
+
+    copyBtn.addEventListener('click', async ()=>{
+      try{
+        await navigator.clipboard.writeText(pwd.value);
+        copyBtn.textContent = 'Copied';
+        setTimeout(()=> copyBtn.textContent='Copy', 1500);
+      }catch(e){
+        copyBtn.textContent = 'Copy failed';
+        setTimeout(()=> copyBtn.textContent='Copy', 1500);
+      }
+    });
+
+    function generatePassword(length = 16){
+      const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const lower = 'abcdefghijklmnopqrstuvwxyz';
+      const nums = '0123456789';
+      const syms = '!@#$%^&*()-_=+[]{};:,.<>?~';
+      const all = upper + lower + nums + syms;
+      // ensure at least one of each category
+      let pwd = [];
+      pwd.push(randomFrom(upper)); pwd.push(randomFrom(lower)); pwd.push(randomFrom(nums)); pwd.push(randomFrom(syms));
+      for(let i = 4; i < length; i++) pwd.push(randomFrom(all));
+      // shuffle
+      for(let i = pwd.length -1; i>0; i--){ const j = Math.floor(Math.random() * (i+1)); [pwd[i], pwd[j]] = [pwd[j], pwd[i]]; }
+      return pwd.join('');
+    }
+    function randomFrom(s){ return s.charAt(Math.floor(Math.random()*s.length)); }
+
+    // initialize
+    updateUI();
+
+    // learn more button
+    document.getElementById('learn-more').addEventListener('click', ()=>{
+      alert('Best practices:\n• Use a unique password per account.\n• Use a password manager.\n• Prefer long passphrases (16+ chars) with mixed characters.\n• Enable 2FA when available.');
+    });
+  </script>
+</body>
+</html>
